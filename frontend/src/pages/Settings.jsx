@@ -1,0 +1,588 @@
+import React, { useState } from 'react';
+import { 
+  Upload, 
+  Download, 
+  Settings as SettingsIcon, 
+  AlertTriangle, 
+  Users, 
+  Database,
+  Save,
+  RefreshCw,
+  FileText,
+  Shield
+} from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Switch } from '../components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { Badge } from '../components/ui/badge';
+import { toast } from 'sonner';
+
+const Settings = () => {
+  const [thresholds, setThresholds] = useState({
+    dustLevel: 75,
+    efficiencyWarning: 70,
+    efficiencyCritical: 60,
+    temperatureMax: 45,
+    powerDeviationWarning: 10,
+    powerDeviationCritical: 20
+  });
+
+  const [notifications, setNotifications] = useState({
+    emailAlerts: true,
+    smsAlerts: false,
+    pushNotifications: true,
+    maintenanceReminders: true,
+    weeklyReports: true
+  });
+
+  const [users] = useState([
+    { id: 1, name: 'John Smith', email: 'john@solar.com', role: 'Admin', status: 'Active' },
+    { id: 2, name: 'Sarah Johnson', email: 'sarah@solar.com', role: 'Technician', status: 'Active' },
+    { id: 3, name: 'Mike Davis', email: 'mike@solar.com', role: 'Viewer', status: 'Active' },
+    { id: 4, name: 'Lisa Chen', email: 'lisa@solar.com', role: 'Technician', status: 'Inactive' }
+  ]);
+
+  const handleThresholdChange = (key, value) => {
+    setThresholds(prev => ({
+      ...prev,
+      [key]: parseFloat(value) || 0
+    }));
+  };
+
+  const handleNotificationChange = (key, value) => {
+    setNotifications(prev => ({
+      ...prev,
+      [key]: value
+    }));
+  };
+
+  const handleSaveThresholds = () => {
+    // In a real app, this would make an API call
+    toast.success('Threshold settings saved successfully');
+  };
+
+  const handleSaveNotifications = () => {
+    // In a real app, this would make an API call
+    toast.success('Notification settings saved successfully');
+  };
+
+  const handleDataImport = (event) => {
+    const file = event.target.files[0];
+    if (file) {
+      // In a real app, this would process the file and upload to backend
+      toast.success(`Importing data from ${file.name}...`);
+    }
+  };
+
+  const handleExportData = (format) => {
+    // In a real app, this would generate and download the file
+    toast.success(`Exporting data as ${format.toUpperCase()}...`);
+  };
+
+  const getRoleBadge = (role) => {
+    const variants = {
+      Admin: 'destructive',
+      Technician: 'default',
+      Viewer: 'secondary'
+    };
+    return variants[role] || 'outline';
+  };
+
+  const getStatusBadge = (status) => {
+    return status === 'Active' ? 'outline' : 'secondary';
+  };
+
+  return (
+    <div className="p-8 space-y-8 animate-fade-in">
+      {/* Header */}
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+            Settings & Configuration
+          </h1>
+          <p className="text-gray-600 dark:text-gray-400">
+            Manage system parameters, data, and user access
+          </p>
+        </div>
+      </div>
+
+      <Tabs defaultValue="thresholds" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-5">
+          <TabsTrigger value="thresholds">Thresholds</TabsTrigger>
+          <TabsTrigger value="notifications">Notifications</TabsTrigger>
+          <TabsTrigger value="data">Data Management</TabsTrigger>
+          <TabsTrigger value="users">User Management</TabsTrigger>
+          <TabsTrigger value="system">System Info</TabsTrigger>
+        </TabsList>
+
+        {/* Threshold Settings */}
+        <TabsContent value="thresholds">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <AlertTriangle className="h-5 w-5 text-orange-500" />
+                  <span>Alert Thresholds</span>
+                </CardTitle>
+                <CardDescription>
+                  Configure when maintenance alerts are triggered
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="dustLevel">Dust Level Warning (%)</Label>
+                  <Input
+                    id="dustLevel"
+                    type="number"
+                    value={thresholds.dustLevel}
+                    onChange={(e) => handleThresholdChange('dustLevel', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Alert when dust level exceeds this percentage</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="efficiencyWarning">Efficiency Warning (%)</Label>
+                  <Input
+                    id="efficiencyWarning"
+                    type="number"
+                    value={thresholds.efficiencyWarning}
+                    onChange={(e) => handleThresholdChange('efficiencyWarning', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Warning when efficiency drops below this level</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="efficiencyCritical">Efficiency Critical (%)</Label>
+                  <Input
+                    id="efficiencyCritical"
+                    type="number"
+                    value={thresholds.efficiencyCritical}
+                    onChange={(e) => handleThresholdChange('efficiencyCritical', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Critical alert when efficiency drops below this level</p>
+                </div>
+
+                <Button onClick={handleSaveThresholds} className="w-full">
+                  <Save className="h-4 w-4 mr-2" />
+                  Save Alert Thresholds
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <SettingsIcon className="h-5 w-5 text-blue-500" />
+                  <span>Performance Thresholds</span>
+                </CardTitle>
+                <CardDescription>
+                  Set performance monitoring parameters
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="temperatureMax">Maximum Temperature (°C)</Label>
+                  <Input
+                    id="temperatureMax"
+                    type="number"
+                    value={thresholds.temperatureMax}
+                    onChange={(e) => handleThresholdChange('temperatureMax', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Alert when panel temperature exceeds this value</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="powerDeviationWarning">Power Deviation Warning (%)</Label>
+                  <Input
+                    id="powerDeviationWarning"
+                    type="number"
+                    value={thresholds.powerDeviationWarning}
+                    onChange={(e) => handleThresholdChange('powerDeviationWarning', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Warning when power output deviates by this percentage</p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="powerDeviationCritical">Power Deviation Critical (%)</Label>
+                  <Input
+                    id="powerDeviationCritical"
+                    type="number"
+                    value={thresholds.powerDeviationCritical}
+                    onChange={(e) => handleThresholdChange('powerDeviationCritical', e.target.value)}
+                    min="0"
+                    max="100"
+                  />
+                  <p className="text-xs text-gray-500">Critical alert when deviation exceeds this percentage</p>
+                </div>
+
+                <Button onClick={handleSaveThresholds} className="w-full">
+                  <Save className="h-4 w-4 mr-2" />
+                  Save Performance Thresholds
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Notification Settings */}
+        <TabsContent value="notifications">
+          <Card className="animate-slide-up">
+            <CardHeader>
+              <CardTitle>Notification Preferences</CardTitle>
+              <CardDescription>
+                Configure how and when you receive system alerts and reports
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Alert Methods</h3>
+                  
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="emailAlerts">Email Alerts</Label>
+                      <p className="text-xs text-gray-500">Receive alerts via email</p>
+                    </div>
+                    <Switch
+                      id="emailAlerts"
+                      checked={notifications.emailAlerts}
+                      onCheckedChange={(value) => handleNotificationChange('emailAlerts', value)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="smsAlerts">SMS Alerts</Label>
+                      <p className="text-xs text-gray-500">Receive critical alerts via SMS</p>
+                    </div>
+                    <Switch
+                      id="smsAlerts"
+                      checked={notifications.smsAlerts}
+                      onCheckedChange={(value) => handleNotificationChange('smsAlerts', value)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="pushNotifications">Push Notifications</Label>
+                      <p className="text-xs text-gray-500">Browser push notifications</p>
+                    </div>
+                    <Switch
+                      id="pushNotifications"
+                      checked={notifications.pushNotifications}
+                      onCheckedChange={(value) => handleNotificationChange('pushNotifications', value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Scheduled Reports</h3>
+                  
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="maintenanceReminders">Maintenance Reminders</Label>
+                      <p className="text-xs text-gray-500">Automated maintenance scheduling</p>
+                    </div>
+                    <Switch
+                      id="maintenanceReminders"
+                      checked={notifications.maintenanceReminders}
+                      onCheckedChange={(value) => handleNotificationChange('maintenanceReminders', value)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="weeklyReports">Weekly Reports</Label>
+                      <p className="text-xs text-gray-500">System performance summaries</p>
+                    </div>
+                    <Switch
+                      id="weeklyReports"
+                      checked={notifications.weeklyReports}
+                      onCheckedChange={(value) => handleNotificationChange('weeklyReports', value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <Button onClick={handleSaveNotifications} className="w-full">
+                <Save className="h-4 w-4 mr-2" />
+                Save Notification Settings
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Data Management */}
+        <TabsContent value="data">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Upload className="h-5 w-5 text-green-500" />
+                  <span>Data Import</span>
+                </CardTitle>
+                <CardDescription>
+                  Import new datasets for analysis and model training
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <Label htmlFor="dataFile">Select CSV/Excel File</Label>
+                  <Input
+                    id="dataFile"
+                    type="file"
+                    accept=".csv,.xlsx,.xls"
+                    onChange={handleDataImport}
+                    className="mt-1"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Supported formats: CSV, Excel (XLSX, XLS)
+                  </p>
+                </div>
+
+                <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+                  <p className="text-sm text-blue-700 dark:text-blue-300">
+                    Data should include: Timestamp, Power Output, Irradiance, Temperature, 
+                    Humidity, Dust Level, Voltage, Current, Efficiency
+                  </p>
+                </div>
+
+                <Button className="w-full" variant="outline">
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Retrain ML Models
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Download className="h-5 w-5 text-blue-500" />
+                  <span>Data Export</span>
+                </CardTitle>
+                <CardDescription>
+                  Export system data and generate reports
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-3">
+                  <Button 
+                    onClick={() => handleExportData('csv')} 
+                    variant="outline" 
+                    className="w-full justify-start"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Export Performance Data (CSV)
+                  </Button>
+
+                  <Button 
+                    onClick={() => handleExportData('xlsx')} 
+                    variant="outline" 
+                    className="w-full justify-start"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Export Maintenance Log (Excel)
+                  </Button>
+
+                  <Button 
+                    onClick={() => handleExportData('pdf')} 
+                    variant="outline" 
+                    className="w-full justify-start"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Generate Performance Report (PDF)
+                  </Button>
+                </div>
+
+                <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Reports include performance metrics, maintenance history, 
+                    and predictive insights
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* User Management */}
+        <TabsContent value="users">
+          <Card className="animate-slide-up">
+            <CardHeader>
+              <CardTitle className="flex items-center space-x-2">
+                <Users className="h-5 w-5 text-purple-500" />
+                <span>User Management</span>
+              </CardTitle>
+              <CardDescription>
+                Manage user accounts and access permissions
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-gray-700">
+                      <th className="text-left p-3 font-medium">Name</th>
+                      <th className="text-left p-3 font-medium">Email</th>
+                      <th className="text-left p-3 font-medium">Role</th>
+                      <th className="text-left p-3 font-medium">Status</th>
+                      <th className="text-left p-3 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((user) => (
+                      <tr key={user.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                        <td className="p-3 font-medium">{user.name}</td>
+                        <td className="p-3 text-gray-600 dark:text-gray-400">{user.email}</td>
+                        <td className="p-3">
+                          <Badge variant={getRoleBadge(user.role)}>
+                            {user.role}
+                          </Badge>
+                        </td>
+                        <td className="p-3">
+                          <Badge variant={getStatusBadge(user.status)}>
+                            {user.status}
+                          </Badge>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex items-center space-x-2">
+                            <Button size="sm" variant="outline">
+                              Edit
+                            </Button>
+                            <Button size="sm" variant="ghost">
+                              Remove
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-6">
+                <Button>
+                  <Users className="h-4 w-4 mr-2" />
+                  Add New User
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* System Information */}
+        <TabsContent value="system">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Database className="h-5 w-5 text-green-500" />
+                  <span>System Status</span>
+                </CardTitle>
+                <CardDescription>
+                  Current system health and performance metrics
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Database Status</span>
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                    Connected
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">API Status</span>
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                    Online
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">ML Models Status</span>
+                  <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                    Active
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Data Records</span>
+                  <span className="text-sm font-semibold">3,000+</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Last Data Update</span>
+                  <span className="text-sm text-gray-600">2 minutes ago</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Model Last Trained</span>
+                  <span className="text-sm text-gray-600">1 hour ago</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="animate-slide-up">
+              <CardHeader>
+                <CardTitle className="flex items-center space-x-2">
+                  <Shield className="h-5 w-5 text-blue-500" />
+                  <span>System Information</span>
+                </CardTitle>
+                <CardDescription>
+                  Software version and configuration details
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Application Version</span>
+                  <span className="text-sm font-semibold">v1.0.0</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">API Version</span>
+                  <span className="text-sm font-semibold">v1.0.0</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Database</span>
+                  <span className="text-sm font-semibold">MongoDB</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">ML Framework</span>
+                  <span className="text-sm font-semibold">scikit-learn</span>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">Deployment</span>
+                  <span className="text-sm font-semibold">Kubernetes</span>
+                </div>
+
+                <div className="mt-6 p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+                  <p className="text-xs text-gray-600 dark:text-gray-400">
+                    System uptime: 99.9% | Last restart: 7 days ago
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+};
+
+export default Settings;
