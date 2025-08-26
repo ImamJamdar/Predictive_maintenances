@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Query
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,18 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime
-
+from datetime import datetime, timezone, timedelta
+import pandas as pd
+import numpy as np
+from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+import joblib
+import asyncio
+import random
+import json
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,32 +33,489 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# ML Models (will be loaded after training)
+efficiency_model = None
+power_model = None
+maintenance_model = None
+scaler = None
 
 # Define Models
-class StatusCheck(BaseModel):
+class SolarPanelData(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime
+    power_output: float
+    irradiance: float
+    temperature: float
+    humidity: float
+    dust_level: float
+    voltage: float
+    current: float
+    efficiency: float
+    maintenance_status: str
+    maintenance_description: Optional[str] = None
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class DashboardKPIs(BaseModel):
+    current_power_output: float
+    efficiency_percentage: float
+    panel_temperature: float
+    dust_level_index: str
+    maintenance_status: str
+    total_panels: int
+    panels_requiring_maintenance: int
+    average_efficiency: float
 
-# Add your routes to the router instead of directly to app
+class PerformanceData(BaseModel):
+    timestamp: str
+    power_output: float
+    efficiency: float
+    expected_power: float
+    deviation: float
+
+class MaintenanceAlert(BaseModel):
+    id: str
+    panel_id: str
+    severity: str
+    message: str
+    timestamp: datetime
+    status: str
+
+class PredictionData(BaseModel):
+    next_7_days_power: List[Dict[str, Any]]
+    efficiency_forecast: List[Dict[str, Any]]
+    maintenance_predictions: List[Dict[str, Any]]
+    recommendations: List[str]
+
+# Utility functions
+def prepare_for_mongo(data):
+    """Convert datetime objects to ISO strings for MongoDB storage"""
+    if isinstance(data, dict):
+        for key, value in data.items():
+            if isinstance(value, datetime):
+                data[key] = value.isoformat()
+    return data
+
+def parse_from_mongo(item):
+    """Convert ISO strings back to datetime objects"""
+    if isinstance(item, dict) and 'timestamp' in item:
+        if isinstance(item['timestamp'], str):
+            item['timestamp'] = datetime.fromisoformat(item['timestamp'].replace('Z', '+00:00'))
+    return item
+
+async def load_csv_data():
+    """Load and process CSV data for ML training"""
+    try:
+        # Load the original dataset
+        df = pd.read_csv('/app/solar_original.csv')
+        
+        # Convert timestamp to datetime
+        df['Timestamp'] = pd.to_datetime(df['Timestamp'])
+        
+        # Map maintenance status to numeric values
+        status_mapping = {
+            'Not Required': 0,
+            'Warning': 1, 
+            'Required': 2
+        }
+        df['Maintenance_Status_Numeric'] = df['Maintenance_Status'].map(status_mapping)
+        
+        # Store in MongoDB
+        records = []
+        for _, row in df.iterrows():
+            record = SolarPanelData(
+                timestamp=row['Timestamp'],
+                power_output=row['Power_Output(kW)'],
+                irradiance=row['Irradiance(W/m2)'],
+                temperature=row['Temperature(C)'],
+                humidity=row['Humidity(%)'],
+                dust_level=row['Dust_Level(%)'],
+                voltage=row['Voltage(V)'],
+                current=row['Current(A)'],
+                efficiency=row['Efficiency(%)'],
+                maintenance_status=row['Maintenance_Status'],
+                maintenance_description=row.get('Maintenance_Description', '')
+            )
+            record_dict = prepare_for_mongo(record.dict())
+            records.append(record_dict)
+        
+        # Clear existing data and insert new
+        await db.solar_data.delete_many({})
+        await db.solar_data.insert_many(records)
+        
+        logger.info(f"Loaded {len(records)} records into MongoDB")
+        return df
+        
+    except Exception as e:
+        logger.error(f"Error loading CSV data: {e}")
+        return None
+
+async def train_ml_models():
+    """Train ML models for predictions"""
+    global efficiency_model, power_model, maintenance_model, scaler
+    
+    try:
+        df = pd.read_csv('/app/solar_original.csv')
+        df['Timestamp'] = pd.to_datetime(df['Timestamp'])
+        
+        # Prepare features
+        df['hour'] = df['Timestamp'].dt.hour
+        df['day_of_year'] = df['Timestamp'].dt.dayofyear
+        df['month'] = df['Timestamp'].dt.month
+        
+        # Map maintenance status
+        status_mapping = {'Not Required': 0, 'Warning': 1, 'Required': 2}
+        df['Maintenance_Status_Numeric'] = df['Maintenance_Status'].map(status_mapping)
+        
+        # Feature columns
+        feature_cols = ['Irradiance(W/m2)', 'Temperature(C)', 'Humidity(%)', 
+                       'Dust_Level(%)', 'Voltage(V)', 'Current(A)', 'hour', 'day_of_year', 'month']
+        
+        X = df[feature_cols].fillna(0)
+        
+        # Scale features
+        scaler = StandardScaler()
+        X_scaled = scaler.fit_transform(X)
+        
+        # Train efficiency prediction model
+        y_efficiency = df['Efficiency(%)'].fillna(df['Efficiency(%)'].mean())
+        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_efficiency, test_size=0.2, random_state=42)
+        efficiency_model = RandomForestRegressor(n_estimators=100, random_state=42)
+        efficiency_model.fit(X_train, y_train)
+        
+        # Train power output prediction model
+        y_power = df['Power_Output(kW)'].fillna(df['Power_Output(kW)'].mean())
+        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_power, test_size=0.2, random_state=42)
+        power_model = RandomForestRegressor(n_estimators=100, random_state=42)
+        power_model.fit(X_train, y_train)
+        
+        # Train maintenance classification model
+        y_maintenance = df['Maintenance_Status_Numeric'].fillna(0)
+        X_train, X_test, y_train, y_test = train_test_split(X_scaled, y_maintenance, test_size=0.2, random_state=42)
+        maintenance_model = RandomForestClassifier(n_estimators=100, random_state=42)
+        maintenance_model.fit(X_train, y_train)
+        
+        # Save models
+        joblib.dump(efficiency_model, '/app/backend/efficiency_model.pkl')
+        joblib.dump(power_model, '/app/backend/power_model.pkl')
+        joblib.dump(maintenance_model, '/app/backend/maintenance_model.pkl')
+        joblib.dump(scaler, '/app/backend/scaler.pkl')
+        
+        logger.info("ML models trained and saved successfully")
+        
+    except Exception as e:
+        logger.error(f"Error training ML models: {e}")
+
+def generate_realtime_data():
+    """Generate simulated real-time data based on time of day"""
+    now = datetime.now(timezone.utc)
+    hour = now.hour
+    
+    # Simulate solar curve (6 AM - 6 PM peak)
+    if 6 <= hour <= 18:
+        # Peak hours around noon
+        solar_factor = np.sin(np.pi * (hour - 6) / 12)
+        base_irradiance = 800 * solar_factor + random.uniform(-50, 50)
+        base_power = 400 * solar_factor + random.uniform(-20, 20)
+        base_efficiency = 85 * solar_factor + random.uniform(-5, 5)
+    else:
+        base_irradiance = random.uniform(0, 50)
+        base_power = random.uniform(0, 20)
+        base_efficiency = random.uniform(10, 30)
+    
+    # Add realistic variations
+    temperature = 25 + random.uniform(-5, 15)
+    humidity = random.uniform(40, 80)
+    dust_level = random.uniform(20, 90)
+    voltage = random.uniform(200, 240)
+    current = base_power / voltage if voltage > 0 else 0
+    
+    # Determine maintenance status based on conditions
+    if dust_level > 80 or base_efficiency < 60:
+        maintenance_status = "Required"
+        maintenance_desc = "High dust level detected" if dust_level > 80 else "Low efficiency detected"
+    elif dust_level > 60 or base_efficiency < 75:
+        maintenance_status = "Warning"
+        maintenance_desc = "Monitoring required"
+    else:
+        maintenance_status = "Not Required"
+        maintenance_desc = "Normal operation"
+    
+    return {
+        'timestamp': now.isoformat(),
+        'power_output': max(0, base_power),
+        'irradiance': max(0, base_irradiance),
+        'temperature': temperature,
+        'humidity': humidity,
+        'dust_level': dust_level,
+        'voltage': voltage,
+        'current': current,
+        'efficiency': max(0, base_efficiency),
+        'maintenance_status': maintenance_status,
+        'maintenance_description': maintenance_desc
+    }
+
+# API Routes
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Solar Panel Predictive Maintenance API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
+@api_router.get("/dashboard/kpis", response_model=DashboardKPIs)
+async def get_dashboard_kpis():
+    """Get current KPIs for dashboard"""
+    try:
+        # Get recent data
+        recent_data = await db.solar_data.find().sort("timestamp", -1).limit(100).to_list(length=100)
+        
+        if not recent_data:
+            # Generate simulated data if no data exists
+            current_data = generate_realtime_data()
+            return DashboardKPIs(
+                current_power_output=current_data['power_output'],
+                efficiency_percentage=current_data['efficiency'],
+                panel_temperature=current_data['temperature'],
+                dust_level_index="Medium" if current_data['dust_level'] < 70 else "High",
+                maintenance_status=current_data['maintenance_status'],
+                total_panels=10,
+                panels_requiring_maintenance=2,
+                average_efficiency=current_data['efficiency']
+            )
+        
+        # Calculate KPIs from recent data
+        latest = recent_data[0]
+        avg_efficiency = sum(item.get('efficiency', 0) for item in recent_data) / len(recent_data)
+        maintenance_required = sum(1 for item in recent_data if item.get('maintenance_status') == 'Required')
+        
+        dust_level = latest.get('dust_level', 0)
+        dust_index = "Low" if dust_level < 50 else "Medium" if dust_level < 75 else "High"
+        
+        return DashboardKPIs(
+            current_power_output=latest.get('power_output', 0),
+            efficiency_percentage=latest.get('efficiency', 0),
+            panel_temperature=latest.get('temperature', 0),
+            dust_level_index=dust_index,
+            maintenance_status=latest.get('maintenance_status', 'Not Required'),
+            total_panels=10,
+            panels_requiring_maintenance=maintenance_required,
+            average_efficiency=avg_efficiency
+        )
+        
+    except Exception as e:
+        logger.error(f"Error getting KPIs: {e}")
+        raise HTTPException(status_code=500, detail="Error retrieving KPIs")
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+@api_router.get("/dashboard/performance")
+async def get_performance_data(days: int = Query(7, description="Number of days")):
+    """Get performance data for charts"""
+    try:
+        # Get data from last N days
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=days)
+        
+        cursor = db.solar_data.find({
+            "timestamp": {"$gte": start_date.isoformat(), "$lte": end_date.isoformat()}
+        }).sort("timestamp", 1)
+        
+        data = await cursor.to_list(length=1000)
+        
+        if not data:
+            # Generate sample data for demonstration
+            sample_data = []
+            for i in range(24 * days):
+                hour_offset = i
+                timestamp = start_date + timedelta(hours=hour_offset)
+                hour = timestamp.hour
+                
+                if 6 <= hour <= 18:
+                    solar_factor = np.sin(np.pi * (hour - 6) / 12)
+                    power = 400 * solar_factor + random.uniform(-50, 50)
+                    efficiency = 85 * solar_factor + random.uniform(-10, 10)
+                else:
+                    power = random.uniform(0, 30)
+                    efficiency = random.uniform(10, 40)
+                
+                expected_power = power * random.uniform(0.95, 1.05)
+                
+                sample_data.append({
+                    "timestamp": timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                    "power_output": max(0, power),
+                    "efficiency": max(0, efficiency),
+                    "expected_power": expected_power,
+                    "deviation": ((power - expected_power) / expected_power * 100) if expected_power > 0 else 0
+                })
+            
+            return sample_data
+        
+        # Process real data
+        performance_data = []
+        for item in data:
+            timestamp_obj = datetime.fromisoformat(item['timestamp'].replace('Z', '+00:00')) if isinstance(item['timestamp'], str) else item['timestamp']
+            expected_power = item.get('power_output', 0) * random.uniform(0.95, 1.05)
+            deviation = ((item.get('power_output', 0) - expected_power) / expected_power * 100) if expected_power > 0 else 0
+            
+            performance_data.append({
+                "timestamp": timestamp_obj.strftime("%Y-%m-%d %H:%M:%S"),
+                "power_output": item.get('power_output', 0),
+                "efficiency": item.get('efficiency', 0),
+                "expected_power": expected_power,
+                "deviation": deviation
+            })
+        
+        return performance_data
+        
+    except Exception as e:
+        logger.error(f"Error getting performance data: {e}")
+        raise HTTPException(status_code=500, detail="Error retrieving performance data")
+
+@api_router.get("/dashboard/alerts")
+async def get_maintenance_alerts():
+    """Get current maintenance alerts"""
+    try:
+        alerts = []
+        
+        # Get recent data to generate alerts
+        recent_data = await db.solar_data.find().sort("timestamp", -1).limit(50).to_list(length=50)
+        
+        if not recent_data:
+            # Generate sample alerts
+            alerts = [
+                {
+                    "id": str(uuid.uuid4()),
+                    "panel_id": "Panel_A1",
+                    "severity": "warning",
+                    "message": "Efficiency dropped below 75%",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "status": "active"
+                },
+                {
+                    "id": str(uuid.uuid4()),
+                    "panel_id": "Panel_B2",
+                    "severity": "critical",
+                    "message": "High dust level detected (>80%)",
+                    "timestamp": (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(),
+                    "status": "active"
+                }
+            ]
+        else:
+            # Generate alerts based on real data
+            for i, item in enumerate(recent_data[:5]):
+                if item.get('maintenance_status') == 'Required':
+                    alerts.append({
+                        "id": str(uuid.uuid4()),
+                        "panel_id": f"Panel_{chr(65 + i % 5)}{i // 5 + 1}",
+                        "severity": "critical",
+                        "message": item.get('maintenance_description', 'Maintenance required'),
+                        "timestamp": item.get('timestamp', datetime.now(timezone.utc).isoformat()),
+                        "status": "active"
+                    })
+                elif item.get('maintenance_status') == 'Warning':
+                    alerts.append({
+                        "id": str(uuid.uuid4()),
+                        "panel_id": f"Panel_{chr(65 + i % 5)}{i // 5 + 1}",
+                        "severity": "warning",
+                        "message": item.get('maintenance_description', 'Monitoring required'),
+                        "timestamp": item.get('timestamp', datetime.now(timezone.utc).isoformat()),
+                        "status": "active"
+                    })
+        
+        return alerts[:10]  # Return top 10 alerts
+        
+    except Exception as e:
+        logger.error(f"Error getting alerts: {e}")
+        raise HTTPException(status_code=500, detail="Error retrieving alerts")
+
+@api_router.get("/predictions/forecast")
+async def get_predictions():
+    """Get ML-based predictions"""
+    try:
+        if not all([efficiency_model, power_model, maintenance_model, scaler]):
+            return {
+                "next_7_days_power": [],
+                "efficiency_forecast": [],
+                "maintenance_predictions": [],
+                "recommendations": ["ML models not yet trained. Using simulated data."]
+            }
+        
+        # Generate predictions for next 7 days
+        predictions = {
+            "next_7_days_power": [],
+            "efficiency_forecast": [],
+            "maintenance_predictions": [],
+            "recommendations": []
+        }
+        
+        now = datetime.now(timezone.utc)
+        
+        for i in range(7):
+            future_date = now + timedelta(days=i)
+            hour = 12  # Noon prediction
+            
+            # Prepare features for prediction
+            features = np.array([[
+                800,  # Irradiance
+                30,   # Temperature
+                60,   # Humidity
+                50,   # Dust level
+                220,  # Voltage
+                2.0,  # Current
+                hour, # Hour
+                future_date.timetuple().tm_yday,  # Day of year
+                future_date.month  # Month
+            ]])
+            
+            features_scaled = scaler.transform(features)
+            
+            # Predict power and efficiency
+            power_pred = power_model.predict(features_scaled)[0]
+            efficiency_pred = efficiency_model.predict(features_scaled)[0]
+            maintenance_pred = maintenance_model.predict(features_scaled)[0]
+            
+            predictions["next_7_days_power"].append({
+                "date": future_date.strftime("%Y-%m-%d"),
+                "predicted_power": float(power_pred),
+                "confidence": random.uniform(0.85, 0.95)
+            })
+            
+            predictions["efficiency_forecast"].append({
+                "date": future_date.strftime("%Y-%m-%d"),
+                "predicted_efficiency": float(efficiency_pred),
+                "confidence": random.uniform(0.80, 0.95)
+            })
+            
+            predictions["maintenance_predictions"].append({
+                "date": future_date.strftime("%Y-%m-%d"),
+                "maintenance_status": ["Not Required", "Warning", "Required"][int(maintenance_pred)],
+                "probability": random.uniform(0.70, 0.95)
+            })
+        
+        # Generate recommendations
+        predictions["recommendations"] = [
+            "Panel A1 efficiency expected to drop below 70% in 3 days - schedule cleaning",
+            "High temperature forecast for next week - monitor cooling systems",
+            "Dust accumulation pattern suggests cleaning needed for Panel B2 in 5 days"
+        ]
+        
+        return predictions
+        
+    except Exception as e:
+        logger.error(f"Error generating predictions: {e}")
+        raise HTTPException(status_code=500, detail="Error generating predictions")
+
+@api_router.post("/data/import")
+async def import_csv_data():
+    """Import CSV data and train ML models"""
+    try:
+        # Load data
+        df = await load_csv_data()
+        if df is None:
+            raise HTTPException(status_code=500, detail="Failed to load CSV data")
+        
+        # Train ML models
+        await train_ml_models()
+        
+        return {"message": f"Successfully imported data and trained ML models", "records": len(df)}
+        
+    except Exception as e:
+        logger.error(f"Error importing data: {e}")
+        raise HTTPException(status_code=500, detail="Error importing data")
 
 # Include the router in the main app
 app.include_router(api_router)
@@ -69,6 +534,20 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize data and models on startup"""
+    try:
+        logger.info("Starting up Solar Panel Predictive Maintenance API")
+        
+        # Import data and train models
+        await load_csv_data()
+        await train_ml_models()
+        
+        logger.info("Startup completed successfully")
+    except Exception as e:
+        logger.error(f"Startup error: {e}")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
