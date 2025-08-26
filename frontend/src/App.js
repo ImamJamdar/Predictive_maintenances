@@ -33,9 +33,11 @@ function App() {
       const response = await axios.get(`${API}/`);
       console.log('API Connected:', response.data);
       
-      // Import initial data
-      await axios.post(`${API}/data/import`);
-      console.log('Data imported successfully');
+      // Import initial data (non-blocking - don't wait for completion)
+      axios.post(`${API}/data/import`)
+        .then(() => console.log('Data imported successfully'))
+        .catch(error => console.log('Data import warning:', error.message));
+      
     } catch (error) {
       console.error('Initialization error:', error);
     } finally {
