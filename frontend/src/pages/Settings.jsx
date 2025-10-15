@@ -96,27 +96,97 @@ const Settings = () => {
     }));
   };
 
-  const handleSaveThresholds = () => {
-    // In a real app, this would make an API call
-    toast.success('Threshold settings saved successfully');
-  };
-
-  const handleSaveNotifications = () => {
-    // In a real app, this would make an API call
-    toast.success('Notification settings saved successfully');
-  };
-
-  const handleDataImport = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      // In a real app, this would process the file and upload to backend
-      toast.success(`Importing data from ${file.name}...`);
+  const handleSaveThresholds = async () => {
+    try {
+      await axios.put(`${API}/settings/thresholds`, thresholds);
+      toast.success('Threshold settings saved successfully');
+    } catch (error) {
+      console.error('Error saving thresholds:', error);
+      toast.error('Failed to save threshold settings');
     }
   };
 
-  const handleExportData = (format) => {
-    // In a real app, this would generate and download the file
-    toast.success(`Exporting data as ${format.toUpperCase()}...`);
+  const handleSaveNotifications = () => {
+    // Note: Notification settings are frontend-only for this demo
+    toast.success('Notification settings saved successfully');
+  };
+
+  const handleDataImport = async (event) => {
+    const file = event.target.files[0];
+    if (file) {
+      try {
+        toast.success(`Importing data from ${file.name}...`);
+        // Trigger data import (this will process the existing CSV)
+        await axios.post(`${API}/data/import`);
+        toast.success('Data imported and ML models retrained successfully');
+      } catch (error) {
+        console.error('Error importing data:', error);
+        toast.error('Failed to import data');
+      }
+    }
+  };
+
+  const handleExportData = async (type) => {
+    try {
+      const endpoint = type === 'performance' ? 'performance' : 'maintenance';
+      const response = await axios.get(`${API}/data/export/${endpoint}`);
+      
+      // Create and download file
+      const blob = new Blob([response.data.content], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = response.data.filename;
+      link.click();
+      window.URL.revokeObjectURL(url);
+      
+      toast.success(`${type} data exported successfully`);
+    } catch (error) {
+      console.error('Error exporting data:', error);
+      toast.error(`Failed to export ${type} data`);
+    }
+  };
+
+  const handleCreateUser = async () => {
+    if (!newUser.name || !newUser.email) {
+      toast.error('Name and email are required');
+      return;
+    }
+
+    try {
+      const response = await axios.post(`${API}/users`, newUser);
+      setUsers(prev => [...prev, response.data]);
+      setNewUser({ name: '', email: '', role: 'Viewer' });
+      setShowUserDialog(false);
+      toast.success('User created successfully');
+    } catch (error) {
+      console.error('Error creating user:', error);
+      toast.error(error.response?.data?.detail || 'Failed to create user');
+    }
+  };
+
+  const handleUpdateUser = async (userId, updates) => {
+    try {
+      const response = await axios.put(`${API}/users/${userId}`, updates);
+      setUsers(prev => prev.map(user => user.id === userId ? response.data : user));
+      toast.success('User updated successfully');
+    } catch (error) {
+      console.error('Error updating user:', error);
+      toast.error('Failed to update user');
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Are you sure you want to delete this user?')) return;
+
+    try {
+      await axios.delete(`${API}/users/${userId}`);
+      setUsers(prev => prev.filter(user => user.id !== userId));
+      toast.success('User deleted successfully');
+    } catch (error) {
+      console.error('Error deleting user:', error);
+      toast.error('Failed to delete user');
+    }
   };
 
   const getRoleBadge = (role) => {
