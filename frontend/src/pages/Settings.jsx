@@ -240,12 +240,12 @@ const Settings = () => {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="dustLevel">Dust Level Warning (%)</Label>
+                  <Label htmlFor="dust_level_warning">Dust Level Warning (%)</Label>
                   <Input
-                    id="dustLevel"
+                    id="dust_level_warning"
                     type="number"
-                    value={thresholds.dustLevel}
-                    onChange={(e) => handleThresholdChange('dustLevel', e.target.value)}
+                    value={thresholds.dust_level_warning}
+                    onChange={(e) => handleThresholdChange('dust_level_warning', e.target.value)}
                     min="0"
                     max="100"
                   />
@@ -253,12 +253,12 @@ const Settings = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="efficiencyWarning">Efficiency Warning (%)</Label>
+                  <Label htmlFor="efficiency_warning">Efficiency Warning (%)</Label>
                   <Input
-                    id="efficiencyWarning"
+                    id="efficiency_warning"
                     type="number"
-                    value={thresholds.efficiencyWarning}
-                    onChange={(e) => handleThresholdChange('efficiencyWarning', e.target.value)}
+                    value={thresholds.efficiency_warning}
+                    onChange={(e) => handleThresholdChange('efficiency_warning', e.target.value)}
                     min="0"
                     max="100"
                   />
@@ -266,12 +266,12 @@ const Settings = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="efficiencyCritical">Efficiency Critical (%)</Label>
+                  <Label htmlFor="efficiency_critical">Efficiency Critical (%)</Label>
                   <Input
-                    id="efficiencyCritical"
+                    id="efficiency_critical"
                     type="number"
-                    value={thresholds.efficiencyCritical}
-                    onChange={(e) => handleThresholdChange('efficiencyCritical', e.target.value)}
+                    value={thresholds.efficiency_critical}
+                    onChange={(e) => handleThresholdChange('efficiency_critical', e.target.value)}
                     min="0"
                     max="100"
                   />
