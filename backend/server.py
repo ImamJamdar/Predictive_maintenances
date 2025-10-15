@@ -586,6 +586,271 @@ async def import_csv_data():
         logger.error(f"Error importing data: {e}")
         raise HTTPException(status_code=500, detail="Error importing data")
 
+# ===== USER MANAGEMENT ENDPOINTS =====
+
+@api_router.get("/users", response_model=List[User])
+async def get_users():
+    """Get all users"""
+    try:
+        users = await db.users.find().to_list(length=None)
+        return [User(**prepare_user_data(user)) for user in users]
+    except Exception as e:
+        logger.error(f"Error fetching users: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching users")
+
+@api_router.post("/users", response_model=User)
+async def create_user(user_data: UserCreate):
+    """Create a new user"""
+    try:
+        # Check if email already exists
+        existing_user = await db.users.find_one({"email": user_data.email})
+        if existing_user:
+            raise HTTPException(status_code=400, detail="Email already exists")
+        
+        user = User(**user_data.dict())
+        user_dict = prepare_for_mongo(user.dict())
+        await db.users.insert_one(user_dict)
+        
+        logger.info(f"Created new user: {user.name} ({user.email})")
+        return user
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error creating user: {e}")
+        raise HTTPException(status_code=500, detail="Error creating user")
+
+@api_router.put("/users/{user_id}", response_model=User)
+async def update_user(user_id: str, user_data: UserUpdate):
+    """Update a user"""
+    try:
+        # Check if user exists
+        existing_user = await db.users.find_one({"id": user_id})
+        if not existing_user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        # Update only provided fields
+        update_data = {k: v for k, v in user_data.dict().items() if v is not None}
+        if update_data:
+            await db.users.update_one({"id": user_id}, {"$set": update_data})
+        
+        # Fetch and return updated user
+        updated_user = await db.users.find_one({"id": user_id})
+        return User(**prepare_user_data(updated_user))
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating user: {e}")
+        raise HTTPException(status_code=500, detail="Error updating user")
+
+@api_router.delete("/users/{user_id}")
+async def delete_user(user_id: str):
+    """Delete a user"""
+    try:
+        result = await db.users.delete_one({"id": user_id})
+        if result.deleted_count == 0:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        logger.info(f"Deleted user: {user_id}")
+        return {"message": "User deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error deleting user: {e}")
+        raise HTTPException(status_code=500, detail="Error deleting user")
+
+# ===== MAINTENANCE MANAGEMENT ENDPOINTS =====
+
+@api_router.get("/maintenance/tasks", response_model=List[MaintenanceTask])
+async def get_maintenance_tasks():
+    """Get all maintenance tasks"""
+    try:
+        tasks = await db.maintenance_tasks.find().sort("scheduled_date", 1).to_list(length=None)
+        return [MaintenanceTask(**prepare_maintenance_data(task)) for task in tasks]
+    except Exception as e:
+        logger.error(f"Error fetching maintenance tasks: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching maintenance tasks")
+
+@api_router.post("/maintenance/tasks", response_model=MaintenanceTask)
+async def create_maintenance_task(task_data: MaintenanceTaskCreate):
+    """Create a new maintenance task"""
+    try:
+        task = MaintenanceTask(**task_data.dict())
+        task_dict = prepare_for_mongo(task.dict())
+        await db.maintenance_tasks.insert_one(task_dict)
+        
+        logger.info(f"Created maintenance task for panel {task.panel_id}")
+        return task
+    except Exception as e:
+        logger.error(f"Error creating maintenance task: {e}")
+        raise HTTPException(status_code=500, detail="Error creating maintenance task")
+
+@api_router.put("/maintenance/tasks/{task_id}")
+async def update_maintenance_task(task_id: str, status: str):
+    """Update maintenance task status"""
+    try:
+        update_data = {"status": status}
+        if status == "Completed":
+            update_data["completed_at"] = datetime.now(timezone.utc).isoformat()
+        
+        result = await db.maintenance_tasks.update_one(
+            {"id": task_id}, 
+            {"$set": update_data}
+        )
+        
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="Task not found")
+        
+        return {"message": "Task updated successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating maintenance task: {e}")
+        raise HTTPException(status_code=500, detail="Error updating maintenance task")
+
+# ===== SETTINGS ENDPOINTS =====
+
+@api_router.get("/settings/thresholds", response_model=SystemThresholds)
+async def get_thresholds():
+    """Get system thresholds"""
+    try:
+        thresholds = await db.system_thresholds.find_one()
+        if not thresholds:
+            # Create default thresholds
+            default_thresholds = SystemThresholds()
+            await db.system_thresholds.insert_one(prepare_for_mongo(default_thresholds.dict()))
+            return default_thresholds
+        
+        return SystemThresholds(**prepare_threshold_data(thresholds))
+    except Exception as e:
+        logger.error(f"Error fetching thresholds: {e}")
+        raise HTTPException(status_code=500, detail="Error fetching thresholds")
+
+@api_router.put("/settings/thresholds", response_model=SystemThresholds)
+async def update_thresholds(thresholds: SystemThresholds):
+    """Update system thresholds"""
+    try:
+        thresholds.updated_at = datetime.now(timezone.utc)
+        threshold_dict = prepare_for_mongo(thresholds.dict())
+        
+        await db.system_thresholds.delete_many({})  # Remove old thresholds
+        await db.system_thresholds.insert_one(threshold_dict)
+        
+        logger.info("Updated system thresholds")
+        return thresholds
+    except Exception as e:
+        logger.error(f"Error updating thresholds: {e}")
+        raise HTTPException(status_code=500, detail="Error updating thresholds")
+
+# ===== DATA EXPORT ENDPOINTS =====
+
+@api_router.get("/data/export/performance")
+async def export_performance_data():
+    """Export performance data as CSV"""
+    try:
+        # Get performance data
+        data = await db.solar_data.find().sort("timestamp", -1).limit(1000).to_list(length=1000)
+        
+        if not data:
+            raise HTTPException(status_code=404, detail="No data available for export")
+        
+        # Convert to CSV format
+        import io
+        import csv
+        
+        output = io.StringIO()
+        writer = csv.writer(output)
+        
+        # Write headers
+        if data:
+            headers = ['timestamp', 'power_output', 'irradiance', 'temperature', 'humidity', 
+                      'dust_level', 'voltage', 'current', 'efficiency', 'maintenance_status']
+            writer.writerow(headers)
+            
+            # Write data rows
+            for item in data:
+                row = [
+                    item.get('timestamp', ''),
+                    item.get('power_output', 0),
+                    item.get('irradiance', 0),
+                    item.get('temperature', 0),
+                    item.get('humidity', 0),
+                    item.get('dust_level', 0),
+                    item.get('voltage', 0),
+                    item.get('current', 0),
+                    item.get('efficiency', 0),
+                    item.get('maintenance_status', '')
+                ]
+                writer.writerow(row)
+        
+        csv_content = output.getvalue()
+        output.close()
+        
+        return {
+            "filename": f"solar_performance_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+            "content": csv_content,
+            "size": len(csv_content)
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error exporting performance data: {e}")
+        raise HTTPException(status_code=500, detail="Error exporting data")
+
+@api_router.get("/data/export/maintenance")
+async def export_maintenance_data():
+    """Export maintenance data as CSV"""
+    try:
+        # Get maintenance tasks
+        tasks = await db.maintenance_tasks.find().sort("created_at", -1).to_list(length=None)
+        
+        if not tasks:
+            return {
+                "filename": f"maintenance_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                "content": "No maintenance data available",
+                "size": 0
+            }
+        
+        import io
+        import csv
+        
+        output = io.StringIO()
+        writer = csv.writer(output)
+        
+        # Write headers
+        headers = ['panel_id', 'task_type', 'description', 'priority', 'scheduled_date', 
+                  'estimated_duration', 'assigned_to', 'status', 'created_at', 'completed_at']
+        writer.writerow(headers)
+        
+        # Write data rows
+        for task in tasks:
+            row = [
+                task.get('panel_id', ''),
+                task.get('task_type', ''),
+                task.get('description', ''),
+                task.get('priority', ''),
+                task.get('scheduled_date', ''),
+                task.get('estimated_duration', ''),
+                task.get('assigned_to', ''),
+                task.get('status', ''),
+                task.get('created_at', ''),
+                task.get('completed_at', '')
+            ]
+            writer.writerow(row)
+        
+        csv_content = output.getvalue()
+        output.close()
+        
+        return {
+            "filename": f"maintenance_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+            "content": csv_content,
+            "size": len(csv_content)
+        }
+        
+    except Exception as e:
+        logger.error(f"Error exporting maintenance data: {e}")
+        raise HTTPException(status_code=500, detail="Error exporting maintenance data")
+
 # Include the router in the main app
 app.include_router(api_router)
 
