@@ -26,8 +26,19 @@ const API = `${BACKEND_URL}/api`;
 const Maintenance = () => {
   const [alerts, setAlerts] = useState([]);
   const [kpis, setKpis] = useState(null);
+  const [maintenanceTasks, setMaintenanceTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [showTaskDialog, setShowTaskDialog] = useState(false);
+  const [newTask, setNewTask] = useState({
+    panel_id: '',
+    task_type: 'Cleaning',
+    description: '',
+    priority: 'Medium',
+    scheduled_date: '',
+    estimated_duration: '',
+    assigned_to: ''
+  });
 
   useEffect(() => {
     fetchMaintenanceData();
@@ -35,17 +46,65 @@ const Maintenance = () => {
 
   const fetchMaintenanceData = async () => {
     try {
-      const [alertsResponse, kpisResponse] = await Promise.all([
+      const [alertsResponse, kpisResponse, tasksResponse] = await Promise.all([
         axios.get(`${API}/dashboard/alerts`),
-        axios.get(`${API}/dashboard/kpis`)
+        axios.get(`${API}/dashboard/kpis`),
+        axios.get(`${API}/maintenance/tasks`).catch(() => ({ data: [] }))
       ]);
 
       setAlerts(alertsResponse.data);
       setKpis(kpisResponse.data);
+      setMaintenanceTasks(tasksResponse.data);
     } catch (error) {
       console.error('Error fetching maintenance data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCreateTask = async () => {
+    if (!newTask.panel_id || !newTask.description || !newTask.scheduled_date || !newTask.assigned_to) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
+
+    try {
+      const taskData = {
+        ...newTask,
+        scheduled_date: new Date(newTask.scheduled_date).toISOString()
+      };
+      
+      const response = await axios.post(`${API}/maintenance/tasks`, taskData);
+      setMaintenanceTasks(prev => [...prev, response.data]);
+      setNewTask({
+        panel_id: '',
+        task_type: 'Cleaning',
+        description: '',
+        priority: 'Medium',
+        scheduled_date: '',
+        estimated_duration: '',
+        assigned_to: ''
+      });
+      setShowTaskDialog(false);
+      toast.success('Maintenance task scheduled successfully');
+    } catch (error) {
+      console.error('Error creating maintenance task:', error);
+      toast.error('Failed to schedule maintenance task');
+    }
+  };
+
+  const handleUpdateTaskStatus = async (taskId, status) => {
+    try {
+      await axios.put(`${API}/maintenance/tasks/${taskId}?status=${status}`);
+      setMaintenanceTasks(prev => 
+        prev.map(task => 
+          task.id === taskId ? { ...task, status } : task
+        )
+      );
+      toast.success(`Task marked as ${status.toLowerCase()}`);
+    } catch (error) {
+      console.error('Error updating task status:', error);
+      toast.error('Failed to update task status');
     }
   };
 
