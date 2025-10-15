@@ -297,12 +297,12 @@ const Settings = () => {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="temperatureMax">Maximum Temperature (°C)</Label>
+                  <Label htmlFor="temperature_max">Maximum Temperature (°C)</Label>
                   <Input
-                    id="temperatureMax"
+                    id="temperature_max"
                     type="number"
-                    value={thresholds.temperatureMax}
-                    onChange={(e) => handleThresholdChange('temperatureMax', e.target.value)}
+                    value={thresholds.temperature_max}
+                    onChange={(e) => handleThresholdChange('temperature_max', e.target.value)}
                     min="0"
                     max="100"
                   />
@@ -310,12 +310,12 @@ const Settings = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="powerDeviationWarning">Power Deviation Warning (%)</Label>
+                  <Label htmlFor="power_deviation_warning">Power Deviation Warning (%)</Label>
                   <Input
-                    id="powerDeviationWarning"
+                    id="power_deviation_warning"
                     type="number"
-                    value={thresholds.powerDeviationWarning}
-                    onChange={(e) => handleThresholdChange('powerDeviationWarning', e.target.value)}
+                    value={thresholds.power_deviation_warning}
+                    onChange={(e) => handleThresholdChange('power_deviation_warning', e.target.value)}
                     min="0"
                     max="100"
                   />
@@ -323,12 +323,12 @@ const Settings = () => {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="powerDeviationCritical">Power Deviation Critical (%)</Label>
+                  <Label htmlFor="power_deviation_critical">Power Deviation Critical (%)</Label>
                   <Input
-                    id="powerDeviationCritical"
+                    id="power_deviation_critical"
                     type="number"
-                    value={thresholds.powerDeviationCritical}
-                    onChange={(e) => handleThresholdChange('powerDeviationCritical', e.target.value)}
+                    value={thresholds.power_deviation_critical}
+                    onChange={(e) => handleThresholdChange('power_deviation_critical', e.target.value)}
                     min="0"
                     max="100"
                   />
