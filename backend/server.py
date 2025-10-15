@@ -580,7 +580,7 @@ async def import_csv_data():
         # Train ML models
         await train_ml_models()
         
-        return {"message": f"Successfully imported data and trained ML models", "records": len(df)}
+        return {"message": "Successfully imported data and trained ML models", "records": len(df)}
         
     except Exception as e:
         logger.error(f"Error importing data: {e}")
