@@ -30,12 +30,12 @@ const API = `${BACKEND_URL}/api`;
 
 const Settings = () => {
   const [thresholds, setThresholds] = useState({
-    dustLevel: 75,
-    efficiencyWarning: 70,
-    efficiencyCritical: 60,
-    temperatureMax: 45,
-    powerDeviationWarning: 10,
-    powerDeviationCritical: 20
+    dust_level_warning: 75,
+    efficiency_warning: 70,
+    efficiency_critical: 60,
+    temperature_max: 45,
+    power_deviation_warning: 10,
+    power_deviation_critical: 20
   });
 
   const [notifications, setNotifications] = useState({
@@ -46,12 +46,41 @@ const Settings = () => {
     weeklyReports: true
   });
 
-  const [users] = useState([
-    { id: 1, name: 'John Smith', email: 'john@solar.com', role: 'Admin', status: 'Active' },
-    { id: 2, name: 'Sarah Johnson', email: 'sarah@solar.com', role: 'Technician', status: 'Active' },
-    { id: 3, name: 'Mike Davis', email: 'mike@solar.com', role: 'Viewer', status: 'Active' },
-    { id: 4, name: 'Lisa Chen', email: 'lisa@solar.com', role: 'Technician', status: 'Inactive' }
-  ]);
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showUserDialog, setShowUserDialog] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  const [newUser, setNewUser] = useState({
+    name: '',
+    email: '',
+    role: 'Viewer'
+  });
+
+  useEffect(() => {
+    fetchInitialData();
+  }, []);
+
+  const fetchInitialData = async () => {
+    try {
+      const [usersResponse, thresholdsResponse] = await Promise.all([
+        axios.get(`${API}/users`),
+        axios.get(`${API}/settings/thresholds`)
+      ]);
+
+      setUsers(usersResponse.data);
+      setThresholds(thresholdsResponse.data);
+    } catch (error) {
+      console.error('Error fetching initial data:', error);
+      // Initialize with demo data if API fails
+      setUsers([
+        { id: '1', name: 'John Smith', email: 'john@solar.com', role: 'Admin', status: 'Active' },
+        { id: '2', name: 'Sarah Johnson', email: 'sarah@solar.com', role: 'Technician', status: 'Active' },
+        { id: '3', name: 'Mike Davis', email: 'mike@solar.com', role: 'Viewer', status: 'Active' }
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleThresholdChange = (key, value) => {
     setThresholds(prev => ({
