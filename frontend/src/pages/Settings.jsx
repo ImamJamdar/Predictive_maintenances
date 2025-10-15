@@ -529,63 +529,154 @@ const Settings = () => {
         <TabsContent value="users">
           <Card className="animate-slide-up">
             <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <Users className="h-5 w-5 text-purple-500" />
-                <span>User Management</span>
-              </CardTitle>
-              <CardDescription>
-                Manage user accounts and access permissions
-              </CardDescription>
+              <div className="flex justify-between items-center">
+                <div>
+                  <CardTitle className="flex items-center space-x-2">
+                    <Users className="h-5 w-5 text-purple-500" />
+                    <span>User Management</span>
+                  </CardTitle>
+                  <CardDescription>
+                    Manage user accounts and access permissions
+                  </CardDescription>
+                </div>
+                <Dialog open={showUserDialog} onOpenChange={setShowUserDialog}>
+                  <DialogTrigger asChild>
+                    <Button>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add New User
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Add New User</DialogTitle>
+                      <DialogDescription>
+                        Create a new user account with appropriate permissions.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div>
+                        <Label htmlFor="newUserName">Name</Label>
+                        <Input
+                          id="newUserName"
+                          value={newUser.name}
+                          onChange={(e) => setNewUser(prev => ({ ...prev, name: e.target.value }))}
+                          placeholder="Enter user name"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="newUserEmail">Email</Label>
+                        <Input
+                          id="newUserEmail"
+                          type="email"
+                          value={newUser.email}
+                          onChange={(e) => setNewUser(prev => ({ ...prev, email: e.target.value }))}
+                          placeholder="Enter user email"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="newUserRole">Role</Label>
+                        <select
+                          id="newUserRole"
+                          value={newUser.role}
+                          onChange={(e) => setNewUser(prev => ({ ...prev, role: e.target.value }))}
+                          className="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800"
+                        >
+                          <option value="Viewer">Viewer</option>
+                          <option value="Technician">Technician</option>
+                          <option value="Admin">Admin</option>
+                        </select>
+                      </div>
+                      <div className="flex justify-end space-x-2">
+                        <Button variant="outline" onClick={() => setShowUserDialog(false)}>
+                          Cancel
+                        </Button>
+                        <Button onClick={handleCreateUser}>
+                          Create User
+                        </Button>
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-200 dark:border-gray-700">
-                      <th className="text-left p-3 font-medium">Name</th>
-                      <th className="text-left p-3 font-medium">Email</th>
-                      <th className="text-left p-3 font-medium">Role</th>
-                      <th className="text-left p-3 font-medium">Status</th>
-                      <th className="text-left p-3 font-medium">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.map((user) => (
-                      <tr key={user.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
-                        <td className="p-3 font-medium">{user.name}</td>
-                        <td className="p-3 text-gray-600 dark:text-gray-400">{user.email}</td>
-                        <td className="p-3">
-                          <Badge variant={getRoleBadge(user.role)}>
-                            {user.role}
-                          </Badge>
-                        </td>
-                        <td className="p-3">
-                          <Badge variant={getStatusBadge(user.status)}>
-                            {user.status}
-                          </Badge>
-                        </td>
-                        <td className="p-3">
-                          <div className="flex items-center space-x-2">
-                            <Button size="sm" variant="outline">
-                              Edit
-                            </Button>
-                            <Button size="sm" variant="ghost">
-                              Remove
-                            </Button>
-                          </div>
-                        </td>
+              {loading ? (
+                <div className="text-center py-8">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div>
+                  <p className="text-sm text-gray-500 mt-2">Loading users...</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-gray-200 dark:border-gray-700">
+                        <th className="text-left p-3 font-medium">Name</th>
+                        <th className="text-left p-3 font-medium">Email</th>
+                        <th className="text-left p-3 font-medium">Role</th>
+                        <th className="text-left p-3 font-medium">Status</th>
+                        <th className="text-left p-3 font-medium">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-6">
-                <Button>
-                  <Users className="h-4 w-4 mr-2" />
-                  Add New User
-                </Button>
-              </div>
+                    </thead>
+                    <tbody>
+                      {users.map((user) => (
+                        <tr key={user.id} className="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                          <td className="p-3 font-medium">{user.name}</td>
+                          <td className="p-3 text-gray-600 dark:text-gray-400">{user.email}</td>
+                          <td className="p-3">
+                            <Badge variant={getRoleBadge(user.role)}>
+                              {user.role}
+                            </Badge>
+                          </td>
+                          <td className="p-3">
+                            <button
+                              onClick={() => handleUpdateUser(user.id, { 
+                                status: user.status === 'Active' ? 'Inactive' : 'Active' 
+                              })}
+                              className="cursor-pointer"
+                            >
+                              <Badge variant={getStatusBadge(user.status)}>
+                                {user.status}
+                              </Badge>
+                            </button>
+                          </td>
+                          <td className="p-3">
+                            <div className="flex items-center space-x-2">
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => {
+                                  const newRole = user.role === 'Admin' ? 'Technician' : 
+                                                 user.role === 'Technician' ? 'Viewer' : 'Admin';
+                                  handleUpdateUser(user.id, { role: newRole });
+                                }}
+                              >
+                                <Edit2 className="h-3 w-3 mr-1" />
+                                Edit Role
+                              </Button>
+                              <Button 
+                                size="sm" 
+                                variant="ghost"
+                                onClick={() => handleDeleteUser(user.id)}
+                                className="text-red-600 hover:text-red-700"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  
+                  {users.length === 0 && (
+                    <div className="text-center py-8 text-gray-500">
+                      <Users className="h-8 w-8 mx-auto mb-2 text-gray-400" />
+                      <p className="text-sm">No users found</p>
+                      <p className="text-xs">Click "Add New User" to get started</p>
+                    </div>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
