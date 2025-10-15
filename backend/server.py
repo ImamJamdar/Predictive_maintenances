@@ -170,6 +170,24 @@ def prepare_threshold_data(thresholds):
         del thresholds['_id']
     return thresholds
 
+def prepare_user_data(user):
+    """Prepare user data from MongoDB"""
+    if user and '_id' in user:
+        del user['_id']
+    return user
+
+def prepare_maintenance_data(task):
+    """Prepare maintenance task data from MongoDB"""
+    if task and '_id' in task:
+        del task['_id']
+    return task
+
+def prepare_threshold_data(thresholds):
+    """Prepare threshold data from MongoDB"""
+    if thresholds and '_id' in thresholds:
+        del thresholds['_id']
+    return thresholds
+
 async def load_csv_data():
     """Load and process CSV data for ML training"""
     try:
