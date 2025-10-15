@@ -277,10 +277,108 @@ const Maintenance = () => {
         </div>
         
         <div className="flex items-center space-x-4">
-          <Button className="bg-blue-600 hover:bg-blue-700">
-            <Plus className="h-4 w-4 mr-2" />
-            Schedule Maintenance
-          </Button>
+          <Dialog open={showTaskDialog} onOpenChange={setShowTaskDialog}>
+            <DialogTrigger asChild>
+              <Button className="bg-blue-600 hover:bg-blue-700">
+                <Plus className="h-4 w-4 mr-2" />
+                Schedule Maintenance
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Schedule Maintenance Task</DialogTitle>
+                <DialogDescription>
+                  Create a new maintenance task for a solar panel.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="panel_id">Panel ID</Label>
+                  <Input
+                    id="panel_id"
+                    value={newTask.panel_id}
+                    onChange={(e) => setNewTask(prev => ({ ...prev, panel_id: e.target.value }))}
+                    placeholder="e.g., Panel A1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="task_type">Task Type</Label>
+                  <select
+                    id="task_type"
+                    value={newTask.task_type}
+                    onChange={(e) => setNewTask(prev => ({ ...prev, task_type: e.target.value }))}
+                    className="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800"
+                  >
+                    <option value="Cleaning">Cleaning</option>
+                    <option value="Inspection">Inspection</option>
+                    <option value="Repair">Repair</option>
+                    <option value="Replacement">Replacement</option>
+                    <option value="Calibration">Calibration</option>
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="description">Description</Label>
+                  <Input
+                    id="description"
+                    value={newTask.description}
+                    onChange={(e) => setNewTask(prev => ({ ...prev, description: e.target.value }))}
+                    placeholder="Describe the maintenance task"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="priority">Priority</Label>
+                    <select
+                      id="priority"
+                      value={newTask.priority}
+                      onChange={(e) => setNewTask(prev => ({ ...prev, priority: e.target.value }))}
+                      className="w-full p-2 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-800"
+                    >
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="estimated_duration">Duration</Label>
+                    <Input
+                      id="estimated_duration"
+                      value={newTask.estimated_duration}
+                      onChange={(e) => setNewTask(prev => ({ ...prev, estimated_duration: e.target.value }))}
+                      placeholder="e.g., 2 hours"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="scheduled_date">Scheduled Date</Label>
+                  <Input
+                    id="scheduled_date"
+                    type="datetime-local"
+                    value={newTask.scheduled_date}
+                    onChange={(e) => setNewTask(prev => ({ ...prev, scheduled_date: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="assigned_to">Assigned To</Label>
+                  <Input
+                    id="assigned_to"
+                    value={newTask.assigned_to}
+                    onChange={(e) => setNewTask(prev => ({ ...prev, assigned_to: e.target.value }))}
+                    placeholder="Technician name"
+                  />
+                </div>
+                <div className="flex justify-end space-x-2">
+                  <Button variant="outline" onClick={() => setShowTaskDialog(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCreateTask}>
+                    <Save className="h-4 w-4 mr-2" />
+                    Schedule Task
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
