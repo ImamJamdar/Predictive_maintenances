@@ -54,6 +54,57 @@ class SolarPanelData(BaseModel):
     maintenance_status: str
     maintenance_description: Optional[str] = None
 
+class User(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    email: str
+    role: str
+    status: str = "Active"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserCreate(BaseModel):
+    name: str
+    email: str
+    role: str
+
+class UserUpdate(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+    status: Optional[str] = None
+
+class MaintenanceTask(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    panel_id: str
+    task_type: str
+    description: str
+    priority: str
+    scheduled_date: datetime
+    estimated_duration: str
+    assigned_to: str
+    status: str = "Scheduled"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    completed_at: Optional[datetime] = None
+
+class MaintenanceTaskCreate(BaseModel):
+    panel_id: str
+    task_type: str
+    description: str
+    priority: str
+    scheduled_date: datetime
+    estimated_duration: str
+    assigned_to: str
+
+class SystemThresholds(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    dust_level_warning: float = 75.0
+    efficiency_warning: float = 70.0
+    efficiency_critical: float = 60.0
+    temperature_max: float = 45.0
+    power_deviation_warning: float = 10.0
+    power_deviation_critical: float = 20.0
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 class DashboardKPIs(BaseModel):
     current_power_output: float
     efficiency_percentage: float
