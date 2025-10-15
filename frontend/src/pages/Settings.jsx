@@ -487,7 +487,7 @@ const Settings = () => {
               <CardContent className="space-y-4">
                 <div className="space-y-3">
                   <Button 
-                    onClick={() => handleExportData('csv')} 
+                    onClick={() => handleExportData('performance')} 
                     variant="outline" 
                     className="w-full justify-start"
                   >
@@ -496,16 +496,16 @@ const Settings = () => {
                   </Button>
 
                   <Button 
-                    onClick={() => handleExportData('xlsx')} 
+                    onClick={() => handleExportData('maintenance')} 
                     variant="outline" 
                     className="w-full justify-start"
                   >
                     <FileText className="h-4 w-4 mr-2" />
-                    Export Maintenance Log (Excel)
+                    Export Maintenance Log (CSV)
                   </Button>
 
                   <Button 
-                    onClick={() => handleExportData('pdf')} 
+                    onClick={() => toast.info('PDF generation coming soon!')} 
                     variant="outline" 
                     className="w-full justify-start"
                   >
