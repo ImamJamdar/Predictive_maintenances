@@ -294,6 +294,16 @@ class SolarPanelAPITester:
         print("\n📊 DATA IMPORT TESTS")
         self.test_data_import()
 
+        # Test enhanced file upload functionality
+        print("\n📁 ENHANCED FILE UPLOAD TESTS")
+        self.test_file_upload_validation()
+        upload_success, upload_response = self.test_file_upload_with_sample_data()
+        
+        # Test dashboard updates after import
+        if upload_success:
+            self.test_dashboard_updates_after_import()
+            self.test_ml_models_after_import()
+
         # Test dashboard endpoints
         print("\n📈 DASHBOARD API TESTS")
         self.test_dashboard_kpis()
