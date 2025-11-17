@@ -213,8 +213,29 @@ async def load_csv_data(file_content=None, filename=None):
         if missing_columns:
             raise ValueError(f"Missing required columns: {missing_columns}")
         
-        # Convert timestamp to datetime
-        df['Timestamp'] = pd.to_datetime(df['Timestamp'])
+        # Convert timestamp to datetime with flexible parsing
+        try:
+            # Try multiple datetime formats to handle different CSV formats
+            df['Timestamp'] = pd.to_datetime(df['Timestamp'], infer_datetime_format=True, dayfirst=False)
+        except:
+            try:
+                # Try with dayfirst=True for DD-MM-YYYY formats
+                df['Timestamp'] = pd.to_datetime(df['Timestamp'], infer_datetime_format=True, dayfirst=True)
+            except:
+                try:
+                    # Try specific common formats
+                    df['Timestamp'] = pd.to_datetime(df['Timestamp'], format='%d-%m-%Y %H:%M')
+                except:
+                    try:
+                        df['Timestamp'] = pd.to_datetime(df['Timestamp'], format='%m-%d-%Y %H:%M')
+                    except:
+                        # Last resort - let pandas figure it out
+                        df['Timestamp'] = pd.to_datetime(df['Timestamp'], errors='coerce')
+        
+        # Check if we have valid timestamps
+        if df['Timestamp'].isna().any():
+            invalid_rows = df[df['Timestamp'].isna()].index.tolist()
+            raise ValueError(f"Invalid timestamp format in rows: {invalid_rows}. Please use format: YYYY-MM-DD HH:MM:SS or DD-MM-YYYY HH:MM")
         
         # Map maintenance status to numeric values
         status_mapping = {
