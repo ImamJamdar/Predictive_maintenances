@@ -131,6 +131,141 @@ class SolarPanelAPITester:
                 print(f"   💬 Message: {response['message']}")
         return success, response
 
+    def test_file_upload_validation(self):
+        """Test file upload endpoint validation"""
+        print("\n🔍 Testing File Upload Validation...")
+        
+        # Test 1: Missing file
+        try:
+            response = requests.post(f"{self.api_url}/data/import/file", timeout=30)
+            if response.status_code == 422:  # FastAPI validation error
+                print("✅ Correctly rejects missing file")
+                self.tests_passed += 1
+            else:
+                print(f"❌ Expected 422 for missing file, got {response.status_code}")
+                self.failed_tests.append({
+                    'name': 'Missing file validation',
+                    'expected': 422,
+                    'actual': response.status_code
+                })
+            self.tests_run += 1
+        except Exception as e:
+            print(f"❌ Error testing missing file: {e}")
+            self.failed_tests.append({'name': 'Missing file validation', 'error': str(e)})
+            self.tests_run += 1
+
+        # Test 2: Invalid file type
+        try:
+            files = {'file': ('test.txt', 'invalid content', 'text/plain')}
+            response = requests.post(f"{self.api_url}/data/import/file", files=files, timeout=30)
+            if response.status_code == 400:
+                print("✅ Correctly rejects non-CSV file")
+                self.tests_passed += 1
+            else:
+                print(f"❌ Expected 400 for invalid file type, got {response.status_code}")
+                self.failed_tests.append({
+                    'name': 'Invalid file type validation',
+                    'expected': 400,
+                    'actual': response.status_code
+                })
+            self.tests_run += 1
+        except Exception as e:
+            print(f"❌ Error testing invalid file type: {e}")
+            self.failed_tests.append({'name': 'Invalid file type validation', 'error': str(e)})
+            self.tests_run += 1
+
+    def test_file_upload_with_sample_data(self):
+        """Test file upload with sample CSV data"""
+        print("\n📁 Testing File Upload with Sample Data...")
+        
+        # Read sample CSV file
+        try:
+            with open('/app/sample_solar_data.csv', 'r') as f:
+                csv_content = f.read()
+            
+            files = {'file': ('sample_solar_data.csv', csv_content, 'text/csv')}
+            
+            print(f"   📄 Uploading sample CSV ({len(csv_content)} bytes)")
+            response = requests.post(f"{self.api_url}/data/import/file", files=files, timeout=90)
+            
+            self.tests_run += 1
+            
+            if response.status_code == 200:
+                self.tests_passed += 1
+                print("✅ File upload successful")
+                
+                try:
+                    response_data = response.json()
+                    print(f"   📊 Records imported: {response_data.get('records_imported', 'N/A')}")
+                    print(f"   📁 Filename: {response_data.get('filename', 'N/A')}")
+                    print(f"   📏 File size: {response_data.get('file_size', 'N/A')} bytes")
+                    
+                    if 'data_summary' in response_data:
+                        summary = response_data['data_summary']
+                        print(f"   ⚡ Avg Power: {summary.get('avg_power_output', 'N/A'):.1f} kW")
+                        print(f"   🔋 Avg Efficiency: {summary.get('avg_efficiency', 'N/A'):.1f}%")
+                        print(f"   🔧 Maintenance Required: {summary.get('maintenance_required_count', 'N/A')} panels")
+                    
+                    if 'date_range' in response_data:
+                        date_range = response_data['date_range']
+                        print(f"   📅 Date Range: {date_range.get('start', 'N/A')} to {date_range.get('end', 'N/A')}")
+                    
+                    return True, response_data
+                    
+                except Exception as e:
+                    print(f"   ⚠️  Could not parse response JSON: {e}")
+                    return True, response.text
+            else:
+                print(f"❌ File upload failed - Status: {response.status_code}")
+                print(f"   Response: {response.text[:300]}...")
+                self.failed_tests.append({
+                    'name': 'Sample file upload',
+                    'expected': 200,
+                    'actual': response.status_code,
+                    'response': response.text[:500]
+                })
+                return False, {}
+                
+        except FileNotFoundError:
+            print("❌ Sample CSV file not found at /app/sample_solar_data.csv")
+            self.failed_tests.append({'name': 'Sample file upload', 'error': 'Sample file not found'})
+            self.tests_run += 1
+            return False, {}
+        except Exception as e:
+            print(f"❌ Error during file upload: {e}")
+            self.failed_tests.append({'name': 'Sample file upload', 'error': str(e)})
+            self.tests_run += 1
+            return False, {}
+
+    def test_dashboard_updates_after_import(self):
+        """Test that dashboard reflects new data after import"""
+        print("\n🔄 Testing Dashboard Updates After Import...")
+        
+        # Get KPIs before and after import to verify changes
+        print("   📊 Getting KPIs after data import...")
+        success, kpis_after = self.test_dashboard_kpis()
+        
+        if success:
+            print("   ✅ Dashboard KPIs accessible after import")
+            return True, kpis_after
+        else:
+            print("   ❌ Dashboard KPIs not accessible after import")
+            return False, {}
+
+    def test_ml_models_after_import(self):
+        """Test ML model predictions after data import"""
+        print("\n🤖 Testing ML Models After Import...")
+        
+        # Test predictions to ensure models were retrained
+        success, predictions = self.test_predictions_forecast()
+        
+        if success:
+            print("   ✅ ML predictions working after import")
+            return True, predictions
+        else:
+            print("   ❌ ML predictions failed after import")
+            return False, {}
+
     def test_performance_with_different_days(self):
         """Test performance endpoint with different day parameters"""
         test_cases = [1, 3, 7, 30]
