@@ -115,13 +115,59 @@ const Settings = () => {
     const file = event.target.files[0];
     if (file) {
       try {
+        // Validate file type
+        if (!file.name.toLowerCase().endsWith('.csv')) {
+          toast.error('Please select a CSV file');
+          return;
+        }
+
+        // Validate file size (10MB limit)
+        if (file.size > 10 * 1024 * 1024) {
+          toast.error('File size too large (max 10MB)');
+          return;
+        }
+
         toast.success(`Importing data from ${file.name}...`);
-        // Trigger data import (this will process the existing CSV)
-        await axios.post(`${API}/data/import`);
-        toast.success('Data imported and ML models retrained successfully');
+
+        // Create form data for file upload
+        const formData = new FormData();
+        formData.append('file', file);
+
+        // Upload file and process
+        const response = await axios.post(`${API}/data/import/file`, formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data'
+          },
+          onUploadProgress: (progressEvent) => {
+            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+            toast.loading(`Uploading... ${percentCompleted}%`);
+          }
+        });
+
+        // Show detailed success message
+        const { records_imported, data_summary, date_range } = response.data;
+        toast.success(
+          `✅ Import Complete!\n` +
+          `📊 Records: ${records_imported}\n` +
+          `⚡ Avg Power: ${data_summary.avg_power_output.toFixed(1)} kW\n` +
+          `🔋 Avg Efficiency: ${data_summary.avg_efficiency.toFixed(1)}%\n` +
+          `🔧 Maintenance Required: ${data_summary.maintenance_required_count} panels\n` +
+          `📅 Data Range: ${new Date(date_range.start).toLocaleDateString()} - ${new Date(date_range.end).toLocaleDateString()}`
+        );
+
+        // Clear the file input
+        event.target.value = '';
+
+        // Optional: Refresh the page data after successful import
+        setTimeout(() => {
+          window.location.reload();
+        }, 3000);
+
       } catch (error) {
         console.error('Error importing data:', error);
-        toast.error('Failed to import data');
+        const errorMessage = error.response?.data?.detail || 'Failed to import data';
+        toast.error(`Import Failed: ${errorMessage}`);
+        event.target.value = '';
       }
     }
   };
