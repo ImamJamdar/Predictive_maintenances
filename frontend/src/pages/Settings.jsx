@@ -493,29 +493,59 @@ const Settings = () => {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <Label htmlFor="dataFile">Select CSV/Excel File</Label>
+                  <Label htmlFor="dataFile">Upload New Solar Panel Dataset</Label>
                   <Input
                     id="dataFile"
                     type="file"
-                    accept=".csv,.xlsx,.xls"
+                    accept=".csv"
                     onChange={handleDataImport}
                     className="mt-1"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Supported formats: CSV, Excel (XLSX, XLS)
+                    Upload CSV file (max 10MB) - Dashboard will update automatically
                   </p>
                 </div>
 
                 <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                  <p className="text-sm text-blue-700 dark:text-blue-300">
-                    Data should include: Timestamp, Power Output, Irradiance, Temperature, 
-                    Humidity, Dust Level, Voltage, Current, Efficiency
+                  <p className="text-sm text-blue-700 dark:text-blue-300 font-medium mb-2">
+                    Required CSV Columns:
+                  </p>
+                  <div className="text-xs text-blue-600 dark:text-blue-400 grid grid-cols-2 gap-1">
+                    <span>• Timestamp</span>
+                    <span>• Power_Output(kW)</span>
+                    <span>• Irradiance(W/m2)</span>
+                    <span>• Temperature(C)</span>
+                    <span>• Humidity(%)</span>
+                    <span>• Dust_Level(%)</span>
+                    <span>• Voltage(V)</span>
+                    <span>• Current(A)</span>
+                    <span>• Efficiency(%)</span>
+                    <span>• Maintenance_Status</span>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
+                  <p className="text-sm text-green-700 dark:text-green-300">
+                    ✨ <strong>Auto-Processing:</strong> ML models retrain automatically, 
+                    dashboard updates with your data patterns, and predictions adapt to your dataset.
                   </p>
                 </div>
 
-                <Button className="w-full" variant="outline">
+                <Button 
+                  className="w-full" 
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      toast.success('Retraining ML models with current data...');
+                      await axios.post(`${API}/data/import`);
+                      toast.success('ML models retrained successfully');
+                    } catch (error) {
+                      toast.error('Failed to retrain models');
+                    }
+                  }}
+                >
                   <RefreshCw className="h-4 w-4 mr-2" />
-                  Retrain ML Models
+                  Retrain ML Models (Current Data)
                 </Button>
               </CardContent>
             </Card>
