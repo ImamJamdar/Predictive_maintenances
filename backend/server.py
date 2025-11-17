@@ -606,22 +606,114 @@ async def get_predictions():
         raise HTTPException(status_code=500, detail="Error generating predictions")
 
 @api_router.post("/data/import")
-async def import_csv_data():
+async def import_csv_data(file: UploadFile = File(None)):
     """Import CSV data and train ML models"""
     try:
-        # Load data
-        df = await load_csv_data()
-        if df is None:
-            raise HTTPException(status_code=500, detail="Failed to load CSV data")
+        file_content = None
+        filename = None
         
-        # Train ML models
+        if file:
+            # Validate file type
+            if not file.filename.endswith(('.csv', '.CSV')):
+                raise HTTPException(status_code=400, detail="Only CSV files are supported")
+            
+            # Read file content
+            content = await file.read()
+            file_content = content.decode('utf-8')
+            filename = file.filename
+            
+            logger.info(f"Received uploaded file: {filename} ({len(content)} bytes)")
+        
+        # Load data (either uploaded file or default)
+        df = await load_csv_data(file_content, filename)
+        
+        # Train ML models with new data
         await train_ml_models()
         
-        return {"message": "Successfully imported data and trained ML models", "records": len(df)}
+        # Clear any cached predictions to force refresh
+        await db.cached_predictions.delete_many({})
         
+        message = f"Successfully imported {len(df)} records"
+        if filename:
+            message += f" from {filename}"
+        message += " and retrained ML models"
+        
+        return {
+            "message": message,
+            "records": len(df),
+            "filename": filename or "default dataset",
+            "columns": list(df.columns.tolist()),
+            "date_range": {
+                "start": df['Timestamp'].min().isoformat(),
+                "end": df['Timestamp'].max().isoformat()
+            }
+        }
+        
+    except ValueError as e:
+        logger.error(f"Data validation error: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Error importing data: {e}")
-        raise HTTPException(status_code=500, detail="Error importing data")
+        raise HTTPException(status_code=500, detail=f"Error importing data: {str(e)}")
+
+@api_router.post("/data/import/file")
+async def import_csv_file(file: UploadFile = File(...)):
+    """Import CSV file and train ML models - dedicated endpoint for file uploads"""
+    try:
+        # Validate file
+        if not file.filename.endswith(('.csv', '.CSV')):
+            raise HTTPException(status_code=400, detail="Only CSV files are supported")
+        
+        if file.size > 10 * 1024 * 1024:  # 10MB limit
+            raise HTTPException(status_code=400, detail="File size too large (max 10MB)")
+        
+        # Read and process file
+        content = await file.read()
+        file_content = content.decode('utf-8')
+        
+        logger.info(f"Processing uploaded file: {file.filename} ({len(content)} bytes)")
+        
+        # Validate CSV format
+        try:
+            csv_reader = csv.reader(io.StringIO(file_content))
+            header = next(csv_reader)
+            row_count = sum(1 for _ in csv_reader)
+            logger.info(f"CSV validation: {len(header)} columns, ~{row_count} rows")
+        except Exception as csv_error:
+            raise HTTPException(status_code=400, detail=f"Invalid CSV format: {str(csv_error)}")
+        
+        # Load and process data
+        df = await load_csv_data(file_content, file.filename)
+        
+        # Retrain ML models
+        await train_ml_models()
+        
+        # Clear cached data to force dashboard refresh
+        await db.cached_predictions.delete_many({})
+        
+        return {
+            "success": True,
+            "message": f"Successfully processed {file.filename}",
+            "records_imported": len(df),
+            "filename": file.filename,
+            "file_size": len(content),
+            "columns_detected": list(df.columns.tolist()),
+            "date_range": {
+                "start": df['Timestamp'].min().isoformat(),
+                "end": df['Timestamp'].max().isoformat()
+            },
+            "data_summary": {
+                "avg_power_output": float(df['Power_Output(kW)'].mean()),
+                "avg_efficiency": float(df['Efficiency(%)'].mean()),
+                "maintenance_required_count": int(df[df['Maintenance_Status'] == 'Required'].shape[0])
+            }
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error processing uploaded file: {e}")
+        raise HTTPException(status_code=500, detail=f"Error processing file: {str(e)}")
 
 # ===== USER MANAGEMENT ENDPOINTS =====
 
