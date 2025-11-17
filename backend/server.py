@@ -190,11 +190,28 @@ def prepare_threshold_data(thresholds):
         del thresholds['_id']
     return thresholds
 
-async def load_csv_data():
+async def load_csv_data(file_content=None, filename=None):
     """Load and process CSV data for ML training"""
     try:
-        # Load the original dataset
-        df = pd.read_csv('/app/solar_original.csv')
+        # Load dataset - either from uploaded file or default
+        if file_content:
+            # Process uploaded file
+            logger.info(f"Processing uploaded file: {filename}")
+            df = pd.read_csv(io.StringIO(file_content))
+        else:
+            # Load the original dataset as fallback
+            df = pd.read_csv('/app/solar_original.csv')
+        
+        # Validate required columns
+        required_columns = [
+            'Timestamp', 'Power_Output(kW)', 'Irradiance(W/m2)', 
+            'Temperature(C)', 'Humidity(%)', 'Dust_Level(%)', 
+            'Voltage(V)', 'Current(A)', 'Efficiency(%)', 'Maintenance_Status'
+        ]
+        
+        missing_columns = [col for col in required_columns if col not in df.columns]
+        if missing_columns:
+            raise ValueError(f"Missing required columns: {missing_columns}")
         
         # Convert timestamp to datetime
         df['Timestamp'] = pd.to_datetime(df['Timestamp'])
@@ -230,12 +247,12 @@ async def load_csv_data():
         await db.solar_data.delete_many({})
         await db.solar_data.insert_many(records)
         
-        logger.info(f"Loaded {len(records)} records into MongoDB")
+        logger.info(f"Loaded {len(records)} records into MongoDB from {filename or 'default dataset'}")
         return df
         
     except Exception as e:
         logger.error(f"Error loading CSV data: {e}")
-        return None
+        raise e
 
 async def train_ml_models():
     """Train ML models for predictions"""
